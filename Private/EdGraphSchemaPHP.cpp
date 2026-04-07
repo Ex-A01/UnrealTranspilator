@@ -19,6 +19,7 @@
 #include "EdGraphNode_PHPSuperglobal.h"
 #include "EdGraphNode_PHPForeach.h"
 #include "EdGraphNode_PHPForeachAsso.h"
+#include "EdGraphNode_PHPMakeArrayAsso.h"
 
 UEdGraphNode* FPHPGraphSchemaAction_NewNode::PerformAction(class UEdGraph* ParentGraph, UEdGraphPin* FromPin, const FVector2D Location, bool bSelectNewNode)
 {
@@ -154,6 +155,12 @@ void UEdGraphSchemaPHP::GetGraphContextActions(FGraphContextMenuBuilder& Context
 		FText::FromString(TEXT("Flux PHP")), FText::FromString(TEXT("Foreach Loop (Associatif)")), FText::FromString(TEXT("Itere sur un tableau avec Cle/Valeur.")), 0));
 	ActionForeachAsso->NodeTemplate = NewObject<UEdGraphNode_PHPForeachAsso>(ContextMenuBuilder.OwnerOfTemporaries);
 	ContextMenuBuilder.AddAction(ActionForeachAsso);
+
+	// --- Asso array ---
+	TSharedPtr<FPHPGraphSchemaAction_NewNode> ActionMakeArrayAsso = TSharedPtr<FPHPGraphSchemaAction_NewNode>(new FPHPGraphSchemaAction_NewNode(
+		FText::FromString(TEXT("Tableaux PHP")), FText::FromString(TEXT("Make Associative Array")), FText::FromString(TEXT("Cree un tableau Cle/Valeur.")), 0));
+	ActionMakeArrayAsso->NodeTemplate = NewObject<UEdGraphNode_PHPMakeArrayAsso>(ContextMenuBuilder.OwnerOfTemporaries);
+	ContextMenuBuilder.AddAction(ActionMakeArrayAsso);
 
 }
 
