@@ -33,6 +33,9 @@ public:
 	// Fonction qui peuple le menu du clic droit
 	virtual void GetGraphContextActions(FGraphContextMenuBuilder& ContextMenuBuilder) const override;
 
+	// Définit la couleur des connecteurs selon leur type
+	virtual FLinearColor GetPinTypeColor(const FEdGraphPinType& PinType) const override;
+
 	// Définit si deux pins ont le droit d'être connectés
 	virtual const FPinConnectionResponse CanCreateConnection(const UEdGraphPin* A, const UEdGraphPin* B) const override;
 };

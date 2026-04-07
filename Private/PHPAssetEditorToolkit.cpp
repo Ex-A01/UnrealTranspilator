@@ -11,11 +11,15 @@
 #include "Framework/MultiBox/MultiBoxBuilder.h"
 #include "Framework/Commands/GenericCommands.h" // Pour la commande "Delete" standard
 #include "ScopedTransaction.h" // Pour supporter le Ctrl+Z (Undo)
+#include "HAL/PlatformApplicationMisc.h" // Pour le Presse-papiers OS (Clipboard)
+#include "EdGraphUtilities.h"            // Pour convertir les noeuds en texte et inversement
 // (Assure-toi d'inclure les nœuds qu'on va lire !)
 #include "EdGraphNode_PHPBegin.h"
 #include "EdGraphNode_PHPEnd.h"
 #include "EdGraphNode_PHPEcho.h"
 #include "EdGraphNode_PHPString.h"
+#include "EdGraphNode_PHPForeach.h"
+#include "EdGraphNode_PHPForeachAsso.h"
 
 
 #define LOCTEXT_NAMESPACE "PHPAssetEditor"
@@ -184,9 +188,10 @@ void FPHPAssetEditorToolkit::CompilePHP()
 
 	FinalCode += TEXT("\n?>");
 
-	FString FolderPath = FPaths::ProjectSavedDir() / TEXT("CompiledPHP");
-	FString FilePath = FolderPath / (PHPAsset->GetName() + TEXT(".php"));
+	// Utilisation de notre nouvelle fonction pour obtenir le bon chemin !
+	FString FilePath = PHPAsset->GetExportFilePath();
 
+	// FFileHelper gère automatiquement la création des sous-dossiers manquants
 	if (FFileHelper::SaveStringToFile(FinalCode, *FilePath))
 	{
 		UE_LOG(LogTemp, Warning, TEXT("Compilation réussie ! Fichier : %s"), *FilePath);
@@ -234,6 +239,53 @@ FString FPHPAssetEditorToolkit::CompileNodeChain(UEdGraphNode* StartNode)
 			// Un Branch termine ce tronçon d'exécution (la suite se trouve dans True ou False)
 			break;
 		}
+		// --- CAS SPÉCIAL : LE NŒUD FOREACH ASSOCIATIF (à tester en premier !) ---
+		else if (UEdGraphNode_PHPForeachAsso* ForeachAssoNode = Cast<UEdGraphNode_PHPForeachAsso>(CurrentNode))
+		{
+			FString TargetArray = ForeachAssoNode->GetConnectedPinValue(FName("Array"));
+			if (TargetArray == "null" || TargetArray.IsEmpty()) TargetArray = "[]";
+
+			FString KeyVar = "$" + ForeachAssoNode->KeyName;
+			FString ValVar = "$" + ForeachAssoNode->ValueName;
+
+			ChainCode += FString::Printf(TEXT("foreach (%s as %s => %s) {\n"), *TargetArray, *KeyVar, *ValVar);
+
+			if (UEdGraphPin* LoopPin = CurrentNode->FindPin(TEXT("Loop Body"), EGPD_Output))
+			{
+				if (LoopPin->LinkedTo.Num() > 0) ChainCode += CompileNodeChain(LoopPin->LinkedTo[0]->GetOwningNode());
+			}
+
+			ChainCode += TEXT("}\n");
+
+			if (UEdGraphPin* CompletedPin = CurrentNode->FindPin(TEXT("Completed"), EGPD_Output))
+			{
+				if (CompletedPin->LinkedTo.Num() > 0) ChainCode += CompileNodeChain(CompletedPin->LinkedTo[0]->GetOwningNode());
+			}
+			break;
+		}
+		// --- CAS SPÉCIAL : LE NŒUD FOREACH SIMPLE ---
+		else if (UEdGraphNode_PHPForeach* ForeachNode = Cast<UEdGraphNode_PHPForeach>(CurrentNode))
+		{
+			FString TargetArray = ForeachNode->GetConnectedPinValue(FName("Array"));
+			if (TargetArray == "null" || TargetArray.IsEmpty()) TargetArray = "[]";
+
+			FString ValVar = "$" + ForeachNode->ValueName;
+
+			ChainCode += FString::Printf(TEXT("foreach (%s as %s) {\n"), *TargetArray, *ValVar);
+
+			if (UEdGraphPin* LoopPin = CurrentNode->FindPin(TEXT("Loop Body"), EGPD_Output))
+			{
+				if (LoopPin->LinkedTo.Num() > 0) ChainCode += CompileNodeChain(LoopPin->LinkedTo[0]->GetOwningNode());
+			}
+
+			ChainCode += TEXT("}\n");
+
+			if (UEdGraphPin* CompletedPin = CurrentNode->FindPin(TEXT("Completed"), EGPD_Output))
+			{
+				if (CompletedPin->LinkedTo.Num() > 0) ChainCode += CompileNodeChain(CompletedPin->LinkedTo[0]->GetOwningNode());
+			}
+			break;
+		}
 		else
 		{
 			// Nœuds normaux (Begin, SetVar, Echo...)
@@ -261,15 +313,28 @@ FString FPHPAssetEditorToolkit::CompileNodeChain(UEdGraphNode* StartNode)
 void FPHPAssetEditorToolkit::CreateCommandList()
 {
 	if (GraphEditorCommands.IsValid()) return;
-
 	GraphEditorCommands = MakeShareable(new FUICommandList);
 
-	// On lie l'action "Delete" (Touche Suppr native) à nos deux fonctions
-	GraphEditorCommands->MapAction(
-		FGenericCommands::Get().Delete,
+	GraphEditorCommands->MapAction(FGenericCommands::Get().Delete,
 		FExecuteAction::CreateRaw(this, &FPHPAssetEditorToolkit::DeleteSelectedNodes),
-		FCanExecuteAction::CreateRaw(this, &FPHPAssetEditorToolkit::CanDeleteNodes)
-	);
+		FCanExecuteAction::CreateRaw(this, &FPHPAssetEditorToolkit::CanDeleteNodes));
+
+	// -- NOUVEAU : Mapping des commandes standard --
+	GraphEditorCommands->MapAction(FGenericCommands::Get().Copy,
+		FExecuteAction::CreateRaw(this, &FPHPAssetEditorToolkit::CopySelectedNodes),
+		FCanExecuteAction::CreateRaw(this, &FPHPAssetEditorToolkit::CanCopyNodes));
+
+	GraphEditorCommands->MapAction(FGenericCommands::Get().Paste,
+		FExecuteAction::CreateRaw(this, &FPHPAssetEditorToolkit::PasteNodes),
+		FCanExecuteAction::CreateRaw(this, &FPHPAssetEditorToolkit::CanPasteNodes));
+
+	GraphEditorCommands->MapAction(FGenericCommands::Get().Cut,
+		FExecuteAction::CreateRaw(this, &FPHPAssetEditorToolkit::CutSelectedNodes),
+		FCanExecuteAction::CreateRaw(this, &FPHPAssetEditorToolkit::CanCutNodes));
+
+	GraphEditorCommands->MapAction(FGenericCommands::Get().Duplicate,
+		FExecuteAction::CreateRaw(this, &FPHPAssetEditorToolkit::DuplicateNodes),
+		FCanExecuteAction::CreateRaw(this, &FPHPAssetEditorToolkit::CanDuplicateNodes));
 }
 
 bool FPHPAssetEditorToolkit::CanDeleteNodes() const
@@ -308,6 +373,92 @@ void FPHPAssetEditorToolkit::DeleteSelectedNodes()
 			}
 		}
 	}
+}
+
+bool FPHPAssetEditorToolkit::CanCopyNodes() const
+{
+	// On peut copier s'il y a au moins un noeud sélectionné
+	return GraphEditorWidget.IsValid() && GraphEditorWidget->GetSelectedNodes().Num() > 0;
+}
+
+bool FPHPAssetEditorToolkit::CanCutNodes() const { return CanCopyNodes(); }
+bool FPHPAssetEditorToolkit::CanDuplicateNodes() const { return CanCopyNodes(); }
+
+bool FPHPAssetEditorToolkit::CanPasteNodes() const
+{
+	FString ClipboardContent;
+	FPlatformApplicationMisc::ClipboardPaste(ClipboardContent);
+	// On peut coller si le presse-papier contient bien des noeuds d'Unreal
+	return FEdGraphUtilities::CanImportNodesFromText(PHPAsset->Graph, ClipboardContent);
+}
+
+void FPHPAssetEditorToolkit::CopySelectedNodes()
+{
+	FGraphPanelSelectionSet SelectedNodes = GraphEditorWidget->GetSelectedNodes();
+	FString ExportedText;
+
+	// Convertit la sélection en une chaine de texte lisible
+	FEdGraphUtilities::ExportNodesToText(SelectedNodes, ExportedText);
+
+	// Copie le texte dans le presse-papiers de Windows/Mac
+	FPlatformApplicationMisc::ClipboardCopy(*ExportedText);
+}
+
+void FPHPAssetEditorToolkit::CutSelectedNodes()
+{
+	CopySelectedNodes();
+	DeleteSelectedNodes();
+}
+
+void FPHPAssetEditorToolkit::DuplicateNodes()
+{
+	CopySelectedNodes();
+	PasteNodes();
+}
+
+void FPHPAssetEditorToolkit::PasteNodes()
+{
+	if (!GraphEditorWidget.IsValid()) return;
+
+	FVector2D PasteLocation = GraphEditorWidget->GetPasteLocation();
+	FString ClipboardContent;
+	FPlatformApplicationMisc::ClipboardPaste(ClipboardContent);
+
+	const FScopedTransaction Transaction(FText::FromString(TEXT("Coller des noeuds PHP")));
+	PHPAsset->Graph->Modify();
+	GraphEditorWidget->ClearSelectionSet(); // Nettoie la sélection avant de coller
+
+	TSet<UEdGraphNode*> PastedNodes;
+	// Convertit le texte du presse-papiers en vrais objets UEdGraphNode
+	FEdGraphUtilities::ImportNodesFromText(PHPAsset->Graph, ClipboardContent, PastedNodes);
+
+	// On calcule le centre des noeuds collés pour les décaler proprement à l'endroit de la souris
+	FVector2D AvgNodePosition(0.0f, 0.0f);
+	for (UEdGraphNode* Node : PastedNodes)
+	{
+		AvgNodePosition.X += Node->NodePosX;
+		AvgNodePosition.Y += Node->NodePosY;
+	}
+	if (PastedNodes.Num() > 0)
+	{
+		float InvNumNodes = 1.0f / float(PastedNodes.Num());
+		AvgNodePosition.X *= InvNumNodes;
+		AvgNodePosition.Y *= InvNumNodes;
+	}
+
+	// Déplacement et enregistrement des nouveaux noeuds
+	for (UEdGraphNode* Node : PastedNodes)
+	{
+		Node->NodePosX = (Node->NodePosX - AvgNodePosition.X) + PasteLocation.X;
+		Node->NodePosY = (Node->NodePosY - AvgNodePosition.Y) + PasteLocation.Y;
+
+		Node->SnapToGrid(16);
+		Node->CreateNewGuid(); // IMPORTANT : Chaque noeud doit avoir un ID unique !
+
+		GraphEditorWidget->SetNodeSelection(Node, true); // Sélectionne le noeud fraichement collé
+	}
+
+	PHPAsset->Graph->NotifyGraphChanged(); // Actualise l'interface
 }
 
 #undef LOCTEXT_NAMESPACE

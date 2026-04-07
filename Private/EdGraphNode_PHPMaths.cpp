@@ -3,9 +3,9 @@
 void UEdGraphNode_PHPMaths::AllocateDefaultPins()
 {
 	// Nœud de données pur (pas de flux d'exécution Exec)
-	CreatePin(EGPD_Input, FName("Wildcard"), FName("A"));
-	CreatePin(EGPD_Input, FName("Wildcard"), FName("B"));
-	CreatePin(EGPD_Output, FName("Wildcard"), FName("Result"));
+	CreatePin(EGPD_Input, FName("wildcard"), FName("A"));
+	CreatePin(EGPD_Input, FName("wildcard"), FName("B"));
+	CreatePin(EGPD_Output, FName("wildcard"), FName("Result"));
 }
 
 FText UEdGraphNode_PHPMaths::GetNodeTitle(ENodeTitleType::Type TitleType) const
@@ -27,7 +27,7 @@ FLinearColor UEdGraphNode_PHPMaths::GetNodeTitleColor() const
 	return FLinearColor(0.2f, 0.6f, 0.2f); // Vert sapin pour les maths
 }
 
-FString UEdGraphNode_PHPMaths::GeneratePHPCode()
+FString UEdGraphNode_PHPMaths::GeneratePHPCode(UEdGraphPin* FromPin)
 {
 	// 1. On récupère les valeurs branchées (récursion gérée par GetConnectedPinValue)
 	FString ValA = GetConnectedPinValue(FName("A"));

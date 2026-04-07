@@ -34,7 +34,7 @@ void UEdGraphNode_PHPString::PostEditChangeProperty(FPropertyChangedEvent& Prope
 	}
 }
 
-FString UEdGraphNode_PHPString::GeneratePHPCode()
+FString UEdGraphNode_PHPString::GeneratePHPCode(UEdGraphPin* FromPin)
 {
 	// Un nœud String génère simplement sa valeur entourée de guillemets simples
 	return FString::Printf(TEXT("'%s'"), *TextValue);

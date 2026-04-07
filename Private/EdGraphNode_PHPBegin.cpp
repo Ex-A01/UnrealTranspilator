@@ -3,7 +3,7 @@
 void UEdGraphNode_PHPBegin::AllocateDefaultPins()
 {
 	// Uniquement un pin de sortie pour commencer le flux d'exécution
-	CreatePin(EGPD_Output, FName("Exec"), FName("Out"));
+	CreatePin(EGPD_Output, FName("exec"), FName("Out"));
 }
 
 FText UEdGraphNode_PHPBegin::GetNodeTitle(ENodeTitleType::Type TitleType) const

@@ -61,4 +61,17 @@ private:
 
 	// Vérifie si on a le droit d'appuyer sur "Suppr"
 	bool CanDeleteNodes() const;
+
+	// --- NOUVEAU : Commandes du presse-papiers ---
+	void CopySelectedNodes();
+	bool CanCopyNodes() const;
+
+	void PasteNodes();
+	bool CanPasteNodes() const;
+
+	void CutSelectedNodes();
+	bool CanCutNodes() const;
+
+	void DuplicateNodes();
+	bool CanDuplicateNodes() const;
 };

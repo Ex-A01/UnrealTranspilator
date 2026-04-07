@@ -18,7 +18,8 @@ public class UnrealTranspilator : ModuleRules
     "GraphEditor", // <-- Pour le système de graphe visuel
     "Slate",       // <-- Pour l'interface UI
     "SlateCore"  ,
-    "PropertyEditor"
+    "PropertyEditor",
+    "ApplicationCore"
 });
 
         PrivateDependencyModuleNames.AddRange(new string[] {  });

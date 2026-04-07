@@ -3,10 +3,10 @@
 void UEdGraphNode_PHPEcho::AllocateDefaultPins()
 {
 	// 1. Un Pin d'entrée pour l'exécution (le flux du programme)
-	CreatePin(EGPD_Input, FName("Exec"), FName("In"));
+	CreatePin(EGPD_Input, FName("exec"), FName("In"));
 
 	// 2. Un Pin de sortie pour continuer l'exécution
-	CreatePin(EGPD_Output, FName("Exec"), FName("Out"));
+	CreatePin(EGPD_Output, FName("exec"), FName("Out"));
 
 	// 3. Un Pin d'entrée pour la donnée à afficher (ex: une chaîne de caractères)
 	CreatePin(EGPD_Input, FName("String"), FName("TextToEcho"));
@@ -23,7 +23,7 @@ FLinearColor UEdGraphNode_PHPEcho::GetNodeTitleColor() const
 	return FLinearColor(0.2f, 0.8f, 0.4f);
 }
 
-FString UEdGraphNode_PHPEcho::GeneratePHPCode()
+FString UEdGraphNode_PHPEcho::GeneratePHPCode(UEdGraphPin* FromPin)
 {
 	// Le Echo demande ce qui est branché sur "TextToEcho", et génère la ligne complète
 	FString ValueToEcho = GetConnectedPinValue(FName("TextToEcho"));

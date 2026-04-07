@@ -3,11 +3,11 @@
 void UEdGraphNode_PHPSetVar::AllocateDefaultPins()
 {
 	// Le flux d'exécution
-	CreatePin(EGPD_Input, FName("Exec"), FName("In"));
-	CreatePin(EGPD_Output, FName("Exec"), FName("Out"));
+	CreatePin(EGPD_Input, FName("exec"), FName("In"));
+	CreatePin(EGPD_Output, FName("exec"), FName("Out"));
 
 	// Le Pin "Wildcard" qui accepte n'importe quoi !
-	CreatePin(EGPD_Input, FName("Wildcard"), FName("Value"));
+	CreatePin(EGPD_Input, FName("wildcard"), FName("Value"));
 }
 
 FText UEdGraphNode_PHPSetVar::GetNodeTitle(ENodeTitleType::Type TitleType) const
@@ -20,7 +20,7 @@ FLinearColor UEdGraphNode_PHPSetVar::GetNodeTitleColor() const
 	return FLinearColor(0.0f, 0.5f, 0.6f); // Bleu-vert élégant
 }
 
-FString UEdGraphNode_PHPSetVar::GeneratePHPCode()
+FString UEdGraphNode_PHPSetVar::GeneratePHPCode(UEdGraphPin* FromPin)
 {
 	// On récupère ce qui est branché sur "Value"
 	FString Val = GetConnectedPinValue(FName("Value"));

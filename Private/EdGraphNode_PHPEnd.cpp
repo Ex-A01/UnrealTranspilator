@@ -3,7 +3,7 @@
 void UEdGraphNode_PHPEnd::AllocateDefaultPins()
 {
 	// Uniquement un pin d'entrée pour terminer le flux
-	CreatePin(EGPD_Input, FName("Exec"), FName("In"));
+	CreatePin(EGPD_Input, FName("exec"), FName("In"));
 }
 
 FText UEdGraphNode_PHPEnd::GetNodeTitle(ENodeTitleType::Type TitleType) const

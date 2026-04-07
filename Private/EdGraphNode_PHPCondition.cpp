@@ -3,8 +3,8 @@
 void UEdGraphNode_PHPCondition::AllocateDefaultPins()
 {
 	// Nœud de données (Pas de Exec)
-	CreatePin(EGPD_Input, FName("Wildcard"), FName("A"));
-	CreatePin(EGPD_Input, FName("Wildcard"), FName("B"));
+	CreatePin(EGPD_Input, FName("wildcard"), FName("A"));
+	CreatePin(EGPD_Input, FName("wildcard"), FName("B"));
 
 	// La sortie représentera la condition évaluée
 	CreatePin(EGPD_Output, FName("Boolean"), FName("Result"));
@@ -29,7 +29,7 @@ FLinearColor UEdGraphNode_PHPCondition::GetNodeTitleColor() const
 	return FLinearColor(0.8f, 0.1f, 0.1f); // Un rouge/bordeaux pour les conditions
 }
 
-FString UEdGraphNode_PHPCondition::GeneratePHPCode()
+FString UEdGraphNode_PHPCondition::GeneratePHPCode(UEdGraphPin* FromPin)
 {
 	FString ValA = GetConnectedPinValue(FName("A"));
 	FString ValB = GetConnectedPinValue(FName("B"));

@@ -19,5 +19,5 @@ public:
 	// Une petite couleur pour le rendre joli
 	virtual FLinearColor GetNodeTitleColor() const override;
 
-	virtual FString GeneratePHPCode() override;
+	virtual FString GeneratePHPCode(UEdGraphPin* FromPin = nullptr) override;
 };

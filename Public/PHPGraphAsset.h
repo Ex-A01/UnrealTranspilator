@@ -23,4 +23,7 @@ public:
 	// Le graphe visuel qui contiendra tous nos nœuds
 	UPROPERTY()
 	TObjectPtr<UEdGraphPHP> Graph;
+
+	// Fonction utilitaire pour récupérer le chemin absolu du fichier PHP final
+	FString GetExportFilePath() const;
 };

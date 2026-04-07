@@ -15,5 +15,5 @@ public:
 
 	// Remarque: Son GeneratePHPCode n'est pas utilisé directement car 
 	// le Toolkit le gère manuellement, mais on le laisse pour l'héritage.
-	virtual FString GeneratePHPCode() override { return ""; }
+	virtual FString GeneratePHPCode(UEdGraphPin* FromPin = nullptr) override { return TEXT(""); }
 };
