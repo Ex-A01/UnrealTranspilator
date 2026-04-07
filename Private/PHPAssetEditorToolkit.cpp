@@ -9,11 +9,14 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Framework/MultiBox/MultiBoxBuilder.h"
+#include "Framework/Commands/GenericCommands.h" // Pour la commande "Delete" standard
+#include "ScopedTransaction.h" // Pour supporter le Ctrl+Z (Undo)
 // (Assure-toi d'inclure les nœuds qu'on va lire !)
 #include "EdGraphNode_PHPBegin.h"
 #include "EdGraphNode_PHPEnd.h"
 #include "EdGraphNode_PHPEcho.h"
 #include "EdGraphNode_PHPString.h"
+
 
 #define LOCTEXT_NAMESPACE "PHPAssetEditor"
 const FName PHPGraphTabId(TEXT("PHPAssetEditor_Graph"));
@@ -38,19 +41,23 @@ void FPHPAssetEditorToolkit::Initialize(const EToolkitMode::Type Mode, const TSh
 	DetailsView = PropertyEditorModule.CreateDetailView(DetailsViewArgs);
 	DetailsView->SetObject(PHPAsset); // Par défaut, on affiche les propriétés de l'Asset
 
-	// 2. Création du Widget GraphEditor
+
+	// --- NOUVEAU : On crée la liste des commandes AVANT de créer le widget ---
+	CreateCommandList();
+
 	FGraphAppearanceInfo AppearanceInfo;
 	AppearanceInfo.CornerText = FText::FromString("PHP Transpiler Graph");
 
-	// --- CORRECTION : Création de la structure d'événements du graphe ---
 	SGraphEditor::FGraphEditorEvents GraphEvents;
 	GraphEvents.OnSelectionChanged = SGraphEditor::FOnSelectionChanged::CreateSP(this, &FPHPAssetEditorToolkit::OnNodeSelectionChanged);
 
+	// On crée le widget en lui passant nos commandes
 	GraphEditorWidget = SNew(SGraphEditor)
 		.IsEditable(true)
 		.Appearance(AppearanceInfo)
 		.GraphToEdit(PHPAsset->Graph)
-		.GraphEvents(GraphEvents); // <-- On injecte nos événements ici !
+		.GraphEvents(GraphEvents)
+		.AdditionalCommands(GraphEditorCommands); // <-- ON INJECTE LES COMMANDES ICI !
 
 	// 3. NOUVEAU LAYOUT (Graphe à gauche (80%), Détails à droite (20%))
 	const TSharedRef<FTabManager::FLayout> StandaloneDefaultLayout = FTabManager::NewLayout("Standalone_PHPAssetEditor_Layout_v2")
@@ -157,10 +164,9 @@ void FPHPAssetEditorToolkit::CompilePHP()
 {
 	if (!PHPAsset || !PHPAsset->Graph) return;
 
-	// 1. Initialisation de notre texte de sortie
 	FString FinalCode = TEXT("<?php\n\n");
 
-	// 2. Trouver le nœud de départ (PHP : Begin)
+	// Trouver le nœud Begin
 	UEdGraphNode_PHPBegin* BeginNode = nullptr;
 	for (UEdGraphNode* Node : PHPAsset->Graph->Nodes)
 	{
@@ -171,31 +177,73 @@ void FPHPAssetEditorToolkit::CompilePHP()
 		}
 	}
 
-	if (!BeginNode)
-	{
-		// S'il n'y a pas de Begin, on s'arrête là !
-		UE_LOG(LogTemp, Warning, TEXT("Erreur de compilation : Nœud Begin introuvable !"));
-		return;
-	}
+	if (!BeginNode) return;
 
-	// 3. Parcourir le graphe en suivant les fils d'exécution ("Out")
-	UEdGraphNode* CurrentNode = BeginNode;
+	// On lance la compilation récursive à partir du nœud Begin
+	FinalCode += CompileNodeChain(BeginNode);
+
+	FinalCode += TEXT("\n?>");
+
+	FString FolderPath = FPaths::ProjectSavedDir() / TEXT("CompiledPHP");
+	FString FilePath = FolderPath / (PHPAsset->GetName() + TEXT(".php"));
+
+	if (FFileHelper::SaveStringToFile(FinalCode, *FilePath))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Compilation réussie ! Fichier : %s"), *FilePath);
+	}
+}
+
+FString FPHPAssetEditorToolkit::CompileNodeChain(UEdGraphNode* StartNode)
+{
+	FString ChainCode = "";
+	UEdGraphNode* CurrentNode = StartNode;
+
 	while (CurrentNode)
 	{
-		// Si c'est un nœud PHP, on lui demande simplement son code !
-		if (UEdGraphNode_PHPBase* PHPNode = Cast<UEdGraphNode_PHPBase>(CurrentNode))
-		{
-			FinalCode += PHPNode->GeneratePHPCode();
-		}
+		UEdGraphNode_PHPBase* PHPNode = Cast<UEdGraphNode_PHPBase>(CurrentNode);
+		if (!PHPNode) break;
 
-		// Est-ce qu'on est sur le nœud End ? Si oui, on ferme la balise et on quitte.
-		if (CurrentNode->IsA(UEdGraphNode_PHPEnd::StaticClass()))
+		// --- CAS SPÉCIAL : LE NŒUD IF (Branch) ---
+		// Comme il a plusieurs sorties, il casse la ligne droite habituelle
+		if (CurrentNode->GetClass()->GetName().Contains("PHPBranch"))
 		{
-			FinalCode += TEXT("\n?>");
+			// On génère le bloc If
+			FString Condition = PHPNode->GetConnectedPinValue(FName("Condition"));
+			if (Condition == "null" || Condition.IsEmpty()) Condition = "false";
+
+			ChainCode += FString::Printf(TEXT("if (%s) {\n"), *Condition);
+
+			// Parcours de la branche True
+			if (UEdGraphPin* TruePin = CurrentNode->FindPin(TEXT("True"), EGPD_Output))
+			{
+				if (TruePin->LinkedTo.Num() > 0)
+					ChainCode += CompileNodeChain(TruePin->LinkedTo[0]->GetOwningNode());
+			}
+
+			ChainCode += TEXT("} else {\n");
+
+			// Parcours de la branche False
+			if (UEdGraphPin* FalsePin = CurrentNode->FindPin(TEXT("False"), EGPD_Output))
+			{
+				if (FalsePin->LinkedTo.Num() > 0)
+					ChainCode += CompileNodeChain(FalsePin->LinkedTo[0]->GetOwningNode());
+			}
+
+			ChainCode += TEXT("}\n");
+
+			// Un Branch termine ce tronçon d'exécution (la suite se trouve dans True ou False)
 			break;
 		}
+		else
+		{
+			// Nœuds normaux (Begin, SetVar, Echo...)
+			ChainCode += PHPNode->GeneratePHPCode();
+		}
 
-		// --- PASSER AU NŒUD D'EXÉCUTION SUIVANT ---
+		// Arrêt propre si on croise un End
+		if (CurrentNode->GetClass()->GetName().Contains("PHPEnd")) break;
+
+		// Passer au nœud "Out" standard
 		UEdGraphPin* OutExecPin = CurrentNode->FindPin(TEXT("Out"), EGPD_Output);
 		if (OutExecPin && OutExecPin->LinkedTo.Num() > 0)
 		{
@@ -203,18 +251,62 @@ void FPHPAssetEditorToolkit::CompilePHP()
 		}
 		else
 		{
-			CurrentNode = nullptr; // Fin de la chaîne (fil coupé)
+			CurrentNode = nullptr;
 		}
 	}
 
-	// 4. Sauvegarder dans un fichier physique
-		// Le fichier prendra automatiquement le nom de l'Asset dans l'éditeur
-	FString FolderPath = FPaths::ProjectSavedDir() / TEXT("CompiledPHP");
-	FString FilePath = FolderPath / (PHPAsset->GetName() + TEXT(".php")); // <-- CORRECTION ICI
+	return ChainCode;
+}
 
-	if (FFileHelper::SaveStringToFile(FinalCode, *FilePath))
+void FPHPAssetEditorToolkit::CreateCommandList()
+{
+	if (GraphEditorCommands.IsValid()) return;
+
+	GraphEditorCommands = MakeShareable(new FUICommandList);
+
+	// On lie l'action "Delete" (Touche Suppr native) à nos deux fonctions
+	GraphEditorCommands->MapAction(
+		FGenericCommands::Get().Delete,
+		FExecuteAction::CreateRaw(this, &FPHPAssetEditorToolkit::DeleteSelectedNodes),
+		FCanExecuteAction::CreateRaw(this, &FPHPAssetEditorToolkit::CanDeleteNodes)
+	);
+}
+
+bool FPHPAssetEditorToolkit::CanDeleteNodes() const
+{
+	// On autorise la suppression uniquement si le graphe est valide et qu'au moins un élément est sélectionné
+	return GraphEditorWidget.IsValid() && GraphEditorWidget->GetSelectedNodes().Num() > 0;
+}
+
+void FPHPAssetEditorToolkit::DeleteSelectedNodes()
+{
+	if (!GraphEditorWidget.IsValid()) return;
+
+	// Crée une "Transaction" pour que l'action soit annulable (Ctrl+Z)
+	const FScopedTransaction Transaction(FText::FromString("Supprimer un noeud PHP"));
+
+	// On indique au graphe qu'il va être modifié
+	PHPAsset->Graph->Modify();
+
+	// On récupère la liste des éléments sélectionnés (nœuds, commentaires, etc.)
+	const FGraphPanelSelectionSet SelectedNodes = GraphEditorWidget->GetSelectedNodes();
+
+	// On vide la sélection de l'interface avant de détruire les éléments en mémoire
+	GraphEditorWidget->ClearSelectionSet();
+
+	// On parcourt tout ce qu'on veut supprimer
+	for (UObject* NodeObj : SelectedNodes)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("Compilation réussie ! Fichier sauvegardé ici : %s"), *FilePath);
+		if (UEdGraphNode* Node = Cast<UEdGraphNode>(NodeObj))
+		{
+			// Vérifie si ce nœud spécifique a le droit d'être supprimé 
+			// (Par défaut CanUserDeleteNode() retourne true pour tous les UEdGraphNode)
+			if (Node->CanUserDeleteNode())
+			{
+				Node->Modify();
+				Node->DestroyNode(); // Détruit le nœud et débranche ses fils
+			}
+		}
 	}
 }
 

@@ -46,4 +46,19 @@ private:
 
 	// Fonction pour ajouter notre bouton dans la barre d'outils
 	void FillToolbar(class FToolBarBuilder& ToolbarBuilder);
+
+	// Fonction récursive pour parcourir le flux d'exécution
+	FString CompileNodeChain(UEdGraphNode* StartNode);
+
+	// --- NOUVEAU : Commandes du Graphe (Suppression, Copier/Coller, etc.) ---
+	TSharedPtr<FUICommandList> GraphEditorCommands;
+
+	// Initialise la liste des commandes
+	void CreateCommandList();
+
+	// Exécutée quand on appuie sur "Suppr"
+	void DeleteSelectedNodes();
+
+	// Vérifie si on a le droit d'appuyer sur "Suppr"
+	bool CanDeleteNodes() const;
 };

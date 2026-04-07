@@ -6,6 +6,9 @@
 #include "EdGraphNode_PHPString.h"
 #include "EdGraphNode_PHPGetVar.h"
 #include "EdGraphNode_PHPSetVar.h"
+#include "EdGraphNode_PHPMaths.h"
+#include "EdGraphNode_PHPBranch.h"
+#include "EdGraphNode_PHPCondition.h"
 
 UEdGraphNode* FPHPGraphSchemaAction_NewNode::PerformAction(class UEdGraph* ParentGraph, UEdGraphPin* FromPin, const FVector2D Location, bool bSelectNewNode)
 {
@@ -68,6 +71,21 @@ void UEdGraphSchemaPHP::GetGraphContextActions(FGraphContextMenuBuilder& Context
 		FText::FromString("Variables PHP"), FText::FromString("Get Variable"), FText::FromString("Lit la valeur d'une variable."), 0));
 	ActionGetVar->NodeTemplate = NewObject<UEdGraphNode_PHPGetVar>(ContextMenuBuilder.OwnerOfTemporaries);
 	ContextMenuBuilder.AddAction(ActionGetVar);
+
+	TSharedPtr<FPHPGraphSchemaAction_NewNode> ActionBranch = TSharedPtr<FPHPGraphSchemaAction_NewNode>(new FPHPGraphSchemaAction_NewNode(
+		FText::FromString("Flux PHP"), FText::FromString("Branch (If)"), FText::FromString("Condition If/Else."), 0));
+	ActionBranch->NodeTemplate = NewObject<UEdGraphNode_PHPBranch>(ContextMenuBuilder.OwnerOfTemporaries);
+	ContextMenuBuilder.AddAction(ActionBranch);
+
+	TSharedPtr<FPHPGraphSchemaAction_NewNode> ActionMaths = TSharedPtr<FPHPGraphSchemaAction_NewNode>(new FPHPGraphSchemaAction_NewNode(
+		FText::FromString("Opérations PHP"), FText::FromString("Maths (+, -, *, /)"), FText::FromString("Effectue une opération mathématique entre deux valeurs."), 0));
+	ActionMaths->NodeTemplate = NewObject<UEdGraphNode_PHPMaths>(ContextMenuBuilder.OwnerOfTemporaries);
+	ContextMenuBuilder.AddAction(ActionMaths);
+
+	TSharedPtr<FPHPGraphSchemaAction_NewNode> ActionCondition = TSharedPtr<FPHPGraphSchemaAction_NewNode>(new FPHPGraphSchemaAction_NewNode(
+		FText::FromString("Logique PHP"), FText::FromString("Condition (==, <, >)"), FText::FromString("Compare deux valeurs."), 0));
+	ActionCondition->NodeTemplate = NewObject<UEdGraphNode_PHPCondition>(ContextMenuBuilder.OwnerOfTemporaries);
+	ContextMenuBuilder.AddAction(ActionCondition);
 }
 
 const FPinConnectionResponse UEdGraphSchemaPHP::CanCreateConnection(const UEdGraphPin* A, const UEdGraphPin* B) const
@@ -84,6 +102,14 @@ const FPinConnectionResponse UEdGraphSchemaPHP::CanCreateConnection(const UEdGra
 		return FPinConnectionResponse(CONNECT_RESPONSE_DISALLOW, TEXT("Impossible de connecter deux pins de même direction."));
 	}
 
+	// --- NOUVELLE SÉCURITÉ : Empêcher de mélanger Exec et Data ---
+	if ((A->PinType.PinCategory == FName("Exec") && B->PinType.PinCategory != FName("Exec")) ||
+		(A->PinType.PinCategory != FName("Exec") && B->PinType.PinCategory == FName("Exec")))
+	{
+		return FPinConnectionResponse(CONNECT_RESPONSE_DISALLOW, TEXT("Impossible de connecter un flux d'exécution (Exec) à une donnée."));
+	}
+	// -------------------------------------------------------------
+
 	// 3. On vérifie que les types correspondent (ou qu'un des deux est un Wildcard)
 	if (A->PinType.PinCategory != B->PinType.PinCategory &&
 		A->PinType.PinCategory != FName("Wildcard") &&
@@ -92,7 +118,5 @@ const FPinConnectionResponse UEdGraphSchemaPHP::CanCreateConnection(const UEdGra
 		return FPinConnectionResponse(CONNECT_RESPONSE_DISALLOW, TEXT("Les types de données ne correspondent pas."));
 	}
 
-	// 4. Si tout est bon, on autorise la connexion !
-	// CONNECT_RESPONSE_BREAK_OTHERS_AB permet de débrancher l'ancien fil si le pin ne supporte qu'une seule connexion
 	return FPinConnectionResponse(CONNECT_RESPONSE_BREAK_OTHERS_AB, TEXT("Connexion valide."));
 }
